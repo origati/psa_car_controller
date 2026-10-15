@@ -38,6 +38,12 @@ MQTT_TOKEN_TTL = 890
 # MAX_REFRESH_DELAY seconds, so refreshing on every disconnect would burn the
 # refresh_token_now() rate limit (6 per 30 min) during a mere network outage.
 MAX_REFRESH_DELAY = 120
+# The remote refresh token's server-side lifetime is about 24h: a grant attempted 24h
+# (plus a few seconds) after the previous one fails with 'invalid_grant', and each grant
+# rotates the token. The __keep_mqtt timer is the ONLY periodic refresh on an idle car,
+# so it must run well within that lifetime: 8h keeps the chain rotating forever and
+# survives one missed cycle.
+KEEPALIVE_PERIOD = 3600 * 8
 
 # URL opcional que es crida (fire-and-forget) cada cop que arriba un event MQTT
 # de càrrega del cotxe, perquè un consumidor extern (p.ex. el daemon de
@@ -267,13 +273,12 @@ class RemoteClient:
             self.update_thread.join(timeout=TIMEOUT_IN_S)
 
     def __keep_mqtt(self):  # avoid token expiration
-        timeout = 3600 * 24  # 1 day
         if len(self.vehicles_list) > 0:
             try:
                 self.wakeup(self.vehicles_list[0].vin)
             except Exception:
                 logger.exception("__keep_mqtt")
-        self.update_thread = threading.Timer(timeout, self.__keep_mqtt)
+        self.update_thread = threading.Timer(KEEPALIVE_PERIOD, self.__keep_mqtt)
         self.update_thread.daemon = True
         self.update_thread.start()
 
@@ -353,7 +358,7 @@ class RemoteClient:
                 logger.error("Can't refresh remote token please wait... %s", e)
                 health.mark_rate_limited(str(e))
                 return False
-            except (RequestException, KeyError, AttributeError, RemoteException) as e:
+            except (RequestException, KeyError, AttributeError, RemoteException, ConfigException) as e:
                 logger.exception("Can't refresh remote token, please redo otp procedure")
                 health.mark_remote_token_error(str(e))
                 return False
@@ -362,6 +367,10 @@ class RemoteClient:
         res = self.manager.post(
             "https://api.groupe-psa.com/applications/cvs/v4/mobile/smsCode?client_id=" + self.account_info.client_id,
             headers=self.headers, timeout=TIMEOUT_IN_S)
+        logger.info("SMS code request: HTTP %s", res.status_code)
+        if not res.ok:
+            logger.error("SMS code request failed: HTTP %s %s", res.status_code, res.text)
+            raise RemoteException(f"SMS request failed: HTTP {res.status_code} {res.text}")
         return res
 
     # 6 otp by day
@@ -371,7 +380,12 @@ class RemoteClient:
             otp_code = self.otp.get_otp_code()
         except ConfigException:
             logger.exception("get_otp_code:")
-            self.load_otp(force_new=True)
+            # load_otp() re-reads otp.bin from disk: it is the ONLY recovery when the pickled
+            # session is desynchronized with the server. force_new would NOT reload it (it
+            # always takes the "Please redo otp config" branch and returns False), so the old
+            # code retried the very session that just failed.
+            if not self.load_otp():
+                raise
             otp_code = self.otp.get_otp_code()
         save_otp(self.otp)
         return otp_code

@@ -83,10 +83,11 @@ Prova amb el cotxe desendollat al carrer (`charge_now` per veure la resposta): t
 
 ## Merges amb upstream (flobz/psa_car_controller)
 
-Decisions a mantenir en cada merge (darrer: 2026-10-03, 8 commits — model 508 SW II Hybrid, E-5008 73kWh, estat del tancament de portes per MQTT, refresc del token amb reintents i en desconnexió rc 7):
+Decisions a mantenir en cada merge (darrer: 2026-10-15, 2 commits — keepalive `__keep_mqtt` cada 8h en lloc de 24h perquè la cadena del token remot no mori cada dia, recuperació OTP recarregant `otp.bin`, `ConfigException` continguda a `_refresh_remote_token`, error explícit si falla la petició d'SMS OTP; anterior: 2026-10-03, 8 commits):
 - **No recuperar `_fix_not_updated_api`** (`RemoteClient.py`): upstream la conserva, però dispara `sleep(60)` + wakeup per cada event amb `remaining_time != 0` → bucle infinit amb el sentinel `4094` (veure "Bucle infinit de wakeups" més avall).
 - **TTL del token remot des de `remote_token_last_update`**, no des de `remoteCredentials.last_update` (veure el comentari a `_refresh_remote_token`). Upstream ja usa `remote_token_last_update` per limitar els refrescos forçats, però no per al TTL normal; el seu test `test_unforced_refresh_respects_ttl` està adaptat a la nostra semàntica.
 - `refresh_token_now` (`oauth.py`): reintents amb backoff d'upstream + marques de salut nostres (`health.mark_oauth_ok/error`).
+- `_refresh_remote_token`: excepcions d'upstream (inclosa `ConfigException`) + `health.mark_rate_limited`/`mark_remote_token_error` nostres.
 - `_on_mqtt_disconnect`: `health.mark_mqtt_disconnect` nostre + refresc forçat (amb límit) en rc 1 i 7 d'upstream; rc 4/5 refresc normal.
 
 ## Fitxers clau
