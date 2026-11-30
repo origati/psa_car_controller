@@ -88,6 +88,7 @@ Decisions a mantenir en cada merge (darrer: 2026-10-15, 2 commits — keepalive 
 - **TTL del token remot des de `remote_token_last_update`**, no des de `remoteCredentials.last_update` (veure el comentari a `_refresh_remote_token`). Upstream ja usa `remote_token_last_update` per limitar els refrescos forçats, però no per al TTL normal; el seu test `test_unforced_refresh_respects_ttl` està adaptat a la nostra semàntica.
 - `refresh_token_now` (`oauth.py`): reintents amb backoff d'upstream + marques de salut nostres (`health.mark_oauth_ok/error`).
 - `_refresh_remote_token`: excepcions d'upstream (inclosa `ConfigException`) + `health.mark_rate_limited`/`mark_remote_token_error` nostres.
+- **`certifi >= 2026.10.19`** a `pyproject.toml` (2026-11-30): les versions anteriors confien en arrels emSign compromeses (upstream PR #1301, no fusionat). En un conflicte de `poetry.lock`, no baixar-la.
 - `_on_mqtt_disconnect`: `health.mark_mqtt_disconnect` nostre + refresc forçat (amb límit) en rc 1 i 7 d'upstream; rc 4/5 refresc normal.
 
 ## Fitxers clau
