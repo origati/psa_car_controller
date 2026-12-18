@@ -92,6 +92,7 @@ class OpenIdCredentialManager(CredentialManager):
                 return True
             except OAuthError as e:
                 logger.error("Can't refresh token: %s", e)
+                health.mark_oauth_error(str(e))
                 break
             except RequestException as e:
                 if attempt < max_attempts:
