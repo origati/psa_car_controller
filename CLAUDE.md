@@ -13,7 +13,8 @@
 
 - Ruta: `/home/origati/Develop/Domotica/psa_car_controller/`
 - Servei systemd: `/etc/systemd/system/psa_car_controller.service`
-- Script d'arrencada: `run_psacc.sh` → `python3 -u -m psa_car_controller -r`
+- Script d'arrencada: `run_psacc.sh` → `python3 -u -m psa_car_controller -r --web-conf`
+  - `--web-conf` (2026-12-19): sense ell, un `invalid_grant` a l'arrencada fa `raise ConnectionError` → systemd en bucle de reinicis i la web mai s'aixeca, així que no es pot refer el login. Amb ell, la web queda disponible a `/config` i, en acabar el login, `config_views.py` arrenca el control remot.
   - `-r` = guarda dades a BD
   - **NO** hi ha `-R` (refresc automàtic): es va treure (`8a54eb7 llevar autoupdate`) perquè `domotica` va agafar el control total del refresc de bateria. Sense `-R` ni `-c`, `start_refresh_thread()` no es crida mai i `__refresh_vehicle_info` (i el fix `_seconds_until_aligned`) queden inerts. Qui refresca l'estat del cotxe és `domotica` (`charger_controller.py::_wakeup_then_refresh`, cada hora: wakeup + espera ~40s + lectura sense cache). psacc només serveix cache local (MQTT) + la REST quan li demanen.
 - Servidor: escolta només a `127.0.0.1:5000` dins la Pi (no exposat a la xarxa). Per accedir-hi de fora: `ssh -f -N -L 5001:127.0.0.1:5000 origati@100.119.150.78` i obrir `http://127.0.0.1:5001` al navegador local.
