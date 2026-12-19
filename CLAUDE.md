@@ -60,6 +60,8 @@ Si els logs (`journalctl -u psa_car_controller.service`) mostren `oauth2_client.
 5. Clicar "OK"; a Network buscar la petició `mystellantis://oauth2redirect/...` i copiar el paràmetre `code=` (36 caràcters).
 6. Enganxar el codi al camp "Code" de `/config_connect` i "Submit" → crida `finish_oauth` → `connect_with_code` → desa el nou `refresh_token`/`remote_refresh_token` a `config.json`.
 
+**Timeout al pas 1** (`ReadTimeout ... id-dcr.opel.com ... read timeout=30` a `app_decoder.py`): `GetAccessToken` de Stellantis tarda ~26s fins i tot amb un compte inexistent (mesurat 2026-12-19) i amb el compte real passava dels 30s. `TIMEOUT_IN_S` d'`app_decoder.py` pujat a 90s (`7bd9497`). Si un merge amb upstream el torna a 30, mantenir 90.
+
 Rutes implicades: `web/view/views.py`, `web/view/config_views.py`, `web/view/config_oauth.py`, `psa/setup/app_decoder.py` (`InitialSetup.connect`), `psa/oauth.py`.
 
 ## Bugs corregits
