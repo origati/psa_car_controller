@@ -16,7 +16,8 @@ logger = logging.getLogger(__name__)
 
 GITHUB_USER = "flobz"
 GITHUB_REPO = "psa_apk"
-TIMEOUT_IN_S = 30
+# id-dcr.<brand>.com/GetAccessToken can take 25-30s+ to answer (measured 2026-12-19)
+TIMEOUT_IN_S = 90
 
 
 def get_content_from_apk(filename: str, country_code: str) -> ApkParser:
