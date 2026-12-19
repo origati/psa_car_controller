@@ -18,6 +18,26 @@ logger = logging.getLogger(__name__)
 app = PSACarController()
 INITIAL_SETUP: InitialSetup = None
 
+
+class ReloginSetup:
+    """Redo the OAuth login reusing the already loaded config (client_id, customer_id...).
+
+    InitialSetup needs id-dcr.<brand>.com/GetAccessToken only to learn the customer_id, which an
+    existing config.json already has. When that endpoint is down (seen 2026-12-19: timeouts and
+    Akamai "Internal Server Error - Read"), this still lets us renew an invalid_grant refresh token.
+    """
+
+    def __init__(self, car_app: PSACarController):
+        self.app = car_app
+        self.psacc = car_app.myp
+
+    def connect(self, code):
+        self.psacc.connect(code)
+        self.app.is_good = True
+        self.psacc.save_config(name=self.app.config_name)
+        logger.info("Relogin with existing config OK: %s", self.psacc.get_vehicles())
+        self.app.start_remote_control()
+
 setup_config_layout = dbc.Row(dbc.Col(md=12, lg=2, className="m-3", children=[
     dbc.Row(html.H2('Config')),
     dbc.Row(className="ms-2", children=[
@@ -144,7 +164,12 @@ def connectPSA(n_clicks, app_name, email, password, countrycode):  # pylint: dis
             scheme = INITIAL_SETUP.psacc.manager.redirect_uri.split("://")[0]
         except Exception as e:
             logger.exception(e)
-            return dbc.Alert(str(e), color="danger")
+            if getattr(app, "myp", None) is None:
+                return dbc.Alert(str(e), color="danger")
+            logger.warning("InitialSetup failed, relogin reusing the existing config")
+            INITIAL_SETUP = ReloginSetup(app)
+            auth_url = INITIAL_SETUP.psacc.manager.generate_redirect_url()
+            scheme = INITIAL_SETUP.psacc.manager.redirect_uri.split("://")[0]
 
         # Attempt automatic headless OAuth
         try:
