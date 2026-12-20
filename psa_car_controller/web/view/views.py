@@ -24,6 +24,7 @@ from psa_car_controller.web.app import dash_app
 from psa_car_controller.psacc.repository.db import Database
 from psa_car_controller.web.tools.utils import diff_dashtable, unix_time_millis, get_marks_from_start_end, create_card
 from psa_car_controller.web.view.config_oauth import get_oauth_config_layout
+from psa_car_controller.web.view import config_views
 from psa_car_controller.web.view.config_views import log_layout, config_layout
 
 # pylint: disable=invalid-name
@@ -76,9 +77,10 @@ def display_page(pathname, search):
     pathname = pathname[len(prefix) - 1:]
     query_params = parse_qs(urlparse(search).query)
     no_header = query_params.get("header", None) == ["false"]
-    if pathname == "/config_connect":
-        page = get_oauth_config_layout(query_params["url"][0])
-    elif not APP.is_good or pathname == "/config_login":
+    auth_url = query_params.get("url", [config_views.LAST_AUTH_URL])[0]
+    if pathname == "/config_connect" and auth_url:
+        page = get_oauth_config_layout(auth_url)
+    elif not APP.is_good or pathname in ("/config_login", "/config_connect"):
         page = config_layout("login")
     elif pathname == "/config":
         page = config_layout()

@@ -17,6 +17,18 @@ logger = logging.getLogger(__name__)
 
 app = PSACarController()
 INITIAL_SETUP: InitialSetup = None
+# Last OAuth URL generated: /config_connect falls back to it when reloaded without ?url=
+# (its code_verifier lives in the manager, so a new URL would invalidate the pending code).
+LAST_AUTH_URL: str = None
+
+
+def manual_login_alert(auth_url):
+    return dbc.Alert(
+        ["Please complete the login manually: ",
+         html.A("Go to login",
+                href=f"{dash_app.config.requests_pathname_prefix}config_connect?url={parse.quote(auth_url)}")],
+        color="warning"
+    )
 
 
 class ReloginSetup:
@@ -156,20 +168,23 @@ def config_layout(activeTabs="log"):
 def connectPSA(n_clicks, app_name, email, password, countrycode):  # pylint: disable=unused-argument
     ctx = callback_context
     if ctx.triggered:
+        global INITIAL_SETUP, LAST_AUTH_URL
+        if getattr(app, "myp", None) is not None:
+            # Existing config: relogin straight away. Skips GetAccessToken (slow/broken, see
+            # ReloginSetup) and headless chromium (always fails for this account, ~95s).
+            logger.info("Relogin reusing the existing config...")
+            INITIAL_SETUP = ReloginSetup(app)
+            LAST_AUTH_URL = INITIAL_SETUP.psacc.manager.generate_redirect_url()
+            return manual_login_alert(LAST_AUTH_URL)
         logger.info("Initial setup...")
         try:
-            global INITIAL_SETUP
             INITIAL_SETUP = InitialSetup(app_name, email, password, countrycode)
             auth_url = INITIAL_SETUP.psacc.manager.generate_redirect_url()
+            LAST_AUTH_URL = auth_url
             scheme = INITIAL_SETUP.psacc.manager.redirect_uri.split("://")[0]
         except Exception as e:
             logger.exception(e)
-            if getattr(app, "myp", None) is None:
-                return dbc.Alert(str(e), color="danger")
-            logger.warning("InitialSetup failed, relogin reusing the existing config")
-            INITIAL_SETUP = ReloginSetup(app)
-            auth_url = INITIAL_SETUP.psacc.manager.generate_redirect_url()
-            scheme = INITIAL_SETUP.psacc.manager.redirect_uri.split("://")[0]
+            return dbc.Alert(str(e), color="danger")
 
         # Attempt automatic headless OAuth
         try:
