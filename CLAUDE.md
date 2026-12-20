@@ -55,15 +55,11 @@ Si els logs (`journalctl -u psa_car_controller.service`) mostren `oauth2_client.
 **Causa habitual — sessió única per compte**: Stellantis només permet un `refresh_token`/sessió activa alhora per compte. L'app oficial (MyOpel) s'obre automàticament al fer servir el cotxe (pantalla/infotainment en arrencar), i això revoca la sessió de psacc encara que s'acabi de renovar (vist: renovat i invalidat als 16 min). No hi ha manera d'evitar-ho des del codi de psacc — cal esperar-ho i refer login quan calgui, o evitar obrir/usar l'app oficial mentre psacc necessiti la sessió activa.
 
 1. Obrir `http://<ip-pi>:5001/config` (pestanya "User config"), omplir marca/email/contrasenya i "Submit".
-2. Amb `config.json` ja carregat (el cas normal d'`invalid_grant`), `connectPSA` fa servir `ReloginSetup` (`config_views.py`): reaprofita `APP.myp` i NO crida `GetAccessToken`. Després prova el login automàtic (Chromium headless, fins a ~95s); NO treure'l, l'usuari el vol (2026-12-20). Si falla, apareix un enllaç "Go to login" → `/config_connect?url=<auth_url>` (passos 3-6). Sense config, flux original d'upstream (`InitialSetup` + headless).
+2. Si l'auto-login falla (`HeadlessOAuthError`), apareix un enllaç "Go to login" → `/config_connect?url=<auth_url>`.
 3. A `/config_connect`: clic a "1. Click here" → login PSA/AWS Cognito fins "LOGIN SUCCESSFUL".
 4. Abans de prémer el botó final "OK", obrir DevTools → Network.
-5. Clicar "OK"; a Network buscar la petició `mymopsdk://oauth2redirect/...` (Opel; `mystellantis://` en altres marques) i copiar el paràmetre `code=` (36 caràcters).
+5. Clicar "OK"; a Network buscar la petició `mystellantis://oauth2redirect/...` i copiar el paràmetre `code=` (36 caràcters).
 6. Enganxar el codi al camp "Code" de `/config_connect` i "Submit" → crida `finish_oauth` → `connect_with_code` → desa el nou `refresh_token`/`remote_refresh_token` a `config.json`.
-
-**Timeout al pas 1** (`ReadTimeout ... id-dcr.opel.com ... read timeout=30` a `app_decoder.py`): `GetAccessToken` de Stellantis tarda ~26s fins i tot amb un compte inexistent (mesurat 2026-12-19) i amb el compte real passava dels 30s. `TIMEOUT_IN_S` d'`app_decoder.py` pujat a 90s (`7bd9497`). Si un merge amb upstream el torna a 30, mantenir 90. El mateix dia també retornava `Internal Server Error - Read` d'Akamai, per això el relogin ja no en depèn.
-
-**El codi és lligat a l'enllaç**: el `code_verifier` PKCE es genera a cada "Submit" de `/config`, així que un segon "Submit" invalida el codi de l'enllaç anterior. Recarregar `/config_connect` sense `?url=` reaprofita `LAST_AUTH_URL` (abans petava amb `KeyError: 'url'` i es perdia el formulari).
 
 Rutes implicades: `web/view/views.py`, `web/view/config_views.py`, `web/view/config_oauth.py`, `psa/setup/app_decoder.py` (`InitialSetup.connect`), `psa/oauth.py`.
 

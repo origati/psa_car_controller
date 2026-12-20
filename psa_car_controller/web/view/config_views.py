@@ -17,38 +17,6 @@ logger = logging.getLogger(__name__)
 
 app = PSACarController()
 INITIAL_SETUP: InitialSetup = None
-# Last OAuth URL generated: /config_connect falls back to it when reloaded without ?url=
-# (its code_verifier lives in the manager, so a new URL would invalidate the pending code).
-LAST_AUTH_URL: str = None
-
-
-def manual_login_alert(auth_url):
-    return dbc.Alert(
-        ["Automatic login failed. Please complete manually: ",
-         html.A("Go to login",
-                href=f"{dash_app.config.requests_pathname_prefix}config_connect?url={parse.quote(auth_url)}")],
-        color="warning"
-    )
-
-
-class ReloginSetup:
-    """Redo the OAuth login reusing the already loaded config (client_id, customer_id...).
-
-    InitialSetup needs id-dcr.<brand>.com/GetAccessToken only to learn the customer_id, which an
-    existing config.json already has. When that endpoint is down (seen 2026-12-19: timeouts and
-    Akamai "Internal Server Error - Read"), this still lets us renew an invalid_grant refresh token.
-    """
-
-    def __init__(self, car_app: PSACarController):
-        self.app = car_app
-        self.psacc = car_app.myp
-
-    def connect(self, code):
-        self.psacc.connect(code)
-        self.app.is_good = True
-        self.psacc.save_config(name=self.app.config_name)
-        logger.info("Relogin with existing config OK: %s", self.psacc.get_vehicles())
-        self.app.start_remote_control()
 
 setup_config_layout = dbc.Row(dbc.Col(md=12, lg=2, className="m-3", children=[
     dbc.Row(html.H2('Config')),
@@ -168,18 +136,11 @@ def config_layout(activeTabs="log"):
 def connectPSA(n_clicks, app_name, email, password, countrycode):  # pylint: disable=unused-argument
     ctx = callback_context
     if ctx.triggered:
-        global INITIAL_SETUP, LAST_AUTH_URL
+        logger.info("Initial setup...")
         try:
-            if getattr(app, "myp", None) is not None:
-                # Existing config: relogin reusing it, skipping GetAccessToken (slow/broken, see
-                # ReloginSetup). Headless login below is still attempted.
-                logger.info("Relogin reusing the existing config...")
-                INITIAL_SETUP = ReloginSetup(app)
-            else:
-                logger.info("Initial setup...")
-                INITIAL_SETUP = InitialSetup(app_name, email, password, countrycode)
+            global INITIAL_SETUP
+            INITIAL_SETUP = InitialSetup(app_name, email, password, countrycode)
             auth_url = INITIAL_SETUP.psacc.manager.generate_redirect_url()
-            LAST_AUTH_URL = auth_url
             scheme = INITIAL_SETUP.psacc.manager.redirect_uri.split("://")[0]
         except Exception as e:
             logger.exception(e)
@@ -234,7 +195,13 @@ def connectPSA(n_clicks, app_name, email, password, countrycode):  # pylint: dis
             logger.warning("Headless OAuth failed (%s), falling back to manual flow", e)
 
         # Manual fallback
-        return manual_login_alert(auth_url)
+        redirect_uri = parse.quote(auth_url)
+        return dbc.Alert(
+            ["Automatic login failed. Please complete manually: ",
+             html.A("Go to login",
+                    href=f"{dash_app.config.requests_pathname_prefix}config_connect?url={redirect_uri}")],
+            color="warning"
+        )
     return ""
 
 
