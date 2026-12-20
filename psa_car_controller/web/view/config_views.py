@@ -24,7 +24,7 @@ LAST_AUTH_URL: str = None
 
 def manual_login_alert(auth_url):
     return dbc.Alert(
-        ["Please complete the login manually: ",
+        ["Automatic login failed. Please complete manually: ",
          html.A("Go to login",
                 href=f"{dash_app.config.requests_pathname_prefix}config_connect?url={parse.quote(auth_url)}")],
         color="warning"
@@ -169,16 +169,15 @@ def connectPSA(n_clicks, app_name, email, password, countrycode):  # pylint: dis
     ctx = callback_context
     if ctx.triggered:
         global INITIAL_SETUP, LAST_AUTH_URL
-        if getattr(app, "myp", None) is not None:
-            # Existing config: relogin straight away. Skips GetAccessToken (slow/broken, see
-            # ReloginSetup) and headless chromium (always fails for this account, ~95s).
-            logger.info("Relogin reusing the existing config...")
-            INITIAL_SETUP = ReloginSetup(app)
-            LAST_AUTH_URL = INITIAL_SETUP.psacc.manager.generate_redirect_url()
-            return manual_login_alert(LAST_AUTH_URL)
-        logger.info("Initial setup...")
         try:
-            INITIAL_SETUP = InitialSetup(app_name, email, password, countrycode)
+            if getattr(app, "myp", None) is not None:
+                # Existing config: relogin reusing it, skipping GetAccessToken (slow/broken, see
+                # ReloginSetup). Headless login below is still attempted.
+                logger.info("Relogin reusing the existing config...")
+                INITIAL_SETUP = ReloginSetup(app)
+            else:
+                logger.info("Initial setup...")
+                INITIAL_SETUP = InitialSetup(app_name, email, password, countrycode)
             auth_url = INITIAL_SETUP.psacc.manager.generate_redirect_url()
             LAST_AUTH_URL = auth_url
             scheme = INITIAL_SETUP.psacc.manager.redirect_uri.split("://")[0]
@@ -235,13 +234,7 @@ def connectPSA(n_clicks, app_name, email, password, countrycode):  # pylint: dis
             logger.warning("Headless OAuth failed (%s), falling back to manual flow", e)
 
         # Manual fallback
-        redirect_uri = parse.quote(auth_url)
-        return dbc.Alert(
-            ["Automatic login failed. Please complete manually: ",
-             html.A("Go to login",
-                    href=f"{dash_app.config.requests_pathname_prefix}config_connect?url={redirect_uri}")],
-            color="warning"
-        )
+        return manual_login_alert(auth_url)
     return ""
 
 
